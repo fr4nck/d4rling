@@ -1,5 +1,9 @@
 # D4RLING — feuille de route multi-axes
 
+## Orientation QuickTime / QTKit — 9 décembre 2026
+
+La [feuille de route dédiée QuickTime et QTKit](docs/quicktime-roadmap.md) devient le repère de pilotage du chantier multimédia : dix familles, indices provisoires, contrats de sortie, lots parallélisables et convergence vers les applications de Logic Studio 8. Priorité immédiate : sauvegarde, correction arithmétique commune, contributions TimeRecord / TimeBase / horloge de film. Les développements locaux Carbon et Cocoa sont mis en pause au profit du suivi et de l'intégration ciblée des travaux upstream ; cette décision ajuste l'ordre de la reprise proposé ci-dessous, sans annuler ses constats. Aucun nouveau résultat d'exécution ni aucune autorisation de lancement applicatif n'est établi par ce cadrage.
+
 ## Reprise après consolidation — 9 décembre 2026
 
 **Plan documentaire proposé ; aucune étape de développement exécutée ici.** Conserver les jalons et preuves datés ci-dessous. Les résultats privés du handoff ne ferment pas les critères applicatifs R/U/A/M/QT/L/P.
