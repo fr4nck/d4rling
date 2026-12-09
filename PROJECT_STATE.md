@@ -1,5 +1,20 @@
 # D4RLING — état de référence pour reprendre le projet
 
+## QuickTime — conversion commune, résultats du 9 décembre 2026
+
+**Résultats directement observés dans un banc privé ; code non intégré à `master`.** La conversion d'échelle est partagée entre TimeRecord et TimeBase ; AddTime/SubtractTime réutilisent le même calcul de magnitude en conservant la cancellation large. QuickTime seul a été reconstruit : deux unités, liaison et signature, 4 600 exports i386 inchangés. Le témoin signé existant a exécuté **une seule matrice Darling de 10 969 vecteurs**, avec les fournisseurs vérifiés. Aucune nouvelle campagne Apple ni build complet.
+
+| Comparaison | Avant | Après | Écarts corrigés | Régressions |
+| --- | ---: | ---: | ---: | ---: |
+| ConvertTimeScale | 2 189 / 3 771 | **3 127 / 3 771** | 938 | 0 |
+| TimeBase | 4 434 / 7 198 | **5 093 / 7 198** | 660 | **1** |
+
+**Régression conservée :** vecteur 5068, valeur `4611686018427387904`, échelle d'entrée `2147483647`, sortie `1000001`. La référence Apple enregistrée vaut `2147485796483650`, le candidat `2147485796483649` : un tick d'écart, sans débordement de la conversion naturelle signée sur 64 bits. Le gain net TimeBase est donc de **659 accords**. Il reste 2 105 différences TimeBase et 644 ConvertTimeScale ; la règle simple demeure partielle, même hors débordement.
+
+Le candidat complet est épinglé par le patch SHA-256 `3aabbc97cf3a2bcbf79ed2bbc4b14d85745dad69412cf08c2e828b5e6988ce2c`, sur la base amont `501f4df2cf862af796293abccaa1ac7ce1b8d3ab`. Le fournisseur effectivement chargé est `b309901a55690101756ef2385e657d223f8d156cfe0188efa485decee326820e`. Patches, sources modifiées, résultats et références numériques sont conservés dans le checkpoint privé du 9 décembre « quicktime-scale-unify », sans binaires ni secrets.
+
+**Limites :** la matrice porte sur des bases arrêtées et ConvertTimeScale. Elle ne qualifie ni AddTime/SubtractTime, ni le chemin marche/pause modifié, ni SoundHack ou Logic. Le témoin source TimeRecord a été adapté mais pas exécuté ; aucune revue indépendante du diff exact ni intégration de ce candidat n'est établie. Cette actualisation remplace les gains prévisionnels dans ce périmètre ; les entrées historiques restent conservées. La présente publication ne relance aucune compilation ni aucun test.
+
 ## Consolidation des checkpoints — 9 décembre 2026
 
 **Revue documentaire de preuves privées ; tests historiques rapportés, sans nouvelle exécution ni intégration.** Les 7 011 fichiers de preuves du handoff ont été relus et leurs tailles et SHA-256 vérifiés. Cette actualisation prévaut sur les mentions anciennes uniquement dans les périmètres ci-dessous ; l'historique reste conservé.

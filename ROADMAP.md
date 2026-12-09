@@ -1,5 +1,15 @@
 # D4RLING — feuille de route multi-axes
 
+## QuickTime — bilan de la conversion commune (9 décembre 2026)
+
+**Étape bornée réalisée :** conversion commune implémentée, QuickTime seul reconstruit, puis passage unique des **10 969 vecteurs Darling du lot 17** avec le témoin signé existant. Les résultats sont désormais observés : ConvertTimeScale **3 127/3 771** au lieu de 2 189/3 771 (**938 corrections, zéro régression**) ; TimeBase **5 093/7 198** au lieu de 4 434/7 198 (**660 corrections, une régression**, gain net 659). La régression 5068 est un écart d'un tick sur un cas non débordant ; voir [l'état et les limites](PROJECT_STATE.md#quicktime--conversion-commune-résultats-du-9-décembre-2026).
+
+Les patches du candidat et ses résultats sont sauvegardés dans le dépôt privé de checkpoints. Le code reste hors `master` ; ce bilan ne ferme pas la qualification générale du lot QT-R1 de la [feuille de route dédiée](docs/quicktime-roadmap.md), n'augmente aucun indice heuristique et ne qualifie aucune application.
+
+**Suite à préparer :** relire le diff exact et statuer sur la règle partielle ainsi que la régression, avant de présenter des contributions TimeRecord, TimeBase et horloge de film. AddTime/SubtractTime et le chemin marche/pause gardent leurs besoins de preuve propres. L'exécution unique du lot 17 est consommée : la publication documentaire n'en autorise aucune répétition, nouvelle campagne Apple, compilation ou exploration supplémentaire des débordements. Toute validation future appartiendra à une mission distincte et bornée.
+
+Cet ajout actualise les étapes de sauvegarde et de conversion de la consolidation antérieure, tout en conservant le cadrage QuickTime/QTKit et l'historique ci-dessous.
+
 ## Orientation QuickTime / QTKit — 9 décembre 2026
 
 La [feuille de route dédiée QuickTime et QTKit](docs/quicktime-roadmap.md) devient le repère de pilotage du chantier multimédia : dix familles, indices provisoires, contrats de sortie, lots parallélisables et convergence vers les applications de Logic Studio 8. Priorité immédiate : sauvegarde, correction arithmétique commune, contributions TimeRecord / TimeBase / horloge de film. Les développements locaux Carbon et Cocoa sont mis en pause au profit du suivi et de l'intégration ciblée des travaux upstream ; cette décision ajuste l'ordre de la reprise proposé ci-dessous, sans annuler ses constats. Aucun nouveau résultat d'exécution ni aucune autorisation de lancement applicatif n'est établi par ce cadrage.
