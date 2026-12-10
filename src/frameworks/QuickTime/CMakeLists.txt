@@ -28,6 +28,7 @@ add_framework(QuickTime
         src/qt_mov_writer.c
 
     DEPENDENCIES
+        AudioToolbox
         system
         CarbonCore
         CoreFoundation

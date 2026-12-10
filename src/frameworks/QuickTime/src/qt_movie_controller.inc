@@ -54,12 +54,12 @@ static ComponentResult mc_action(struct qt_controller *c, short action, void *p)
         MoviesTask(c->movie, 0);
         if (movies_error) return movies_error;
         c->looping = (uintptr_t)p != 0;
-        return noErr;
+        return movie_audio_restart(movie_lookup(c->movie));
     case mcActionSetLoopIsPalindrome:
         MoviesTask(c->movie, 0);
         if (movies_error) return movies_error;
         c->palindrome = (uintptr_t)p != 0;
-        return noErr;
+        return movie_audio_restart(movie_lookup(c->movie));
     case mcActionGetLoopIsPalindrome:
         if (!p) return paramErr;
         *(Boolean *)p = c->palindrome;
@@ -95,10 +95,13 @@ static ComponentResult mc_entry(ComponentParameters *cp, Handle storage)
     if (cp->what == kComponentCloseSelect) {
         if (storage) {
             struct qt_controller *c = (struct qt_controller *)*storage;
+            struct MovieStorage *movie = c->movie ? *movie_slot(c->movie) : NULL;
+            if (movie) movie_clock_sync(movie);
             struct qt_controller **slot = &mc_list;
             while (*slot && *slot != c) slot = &(*slot)->next;
             if (*slot) *slot = c->next;
             DisposeHandle(storage);
+            if (movie) return movie_audio_restart(movie);
         }
         return noErr;
     }

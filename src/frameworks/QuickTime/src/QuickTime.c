@@ -83,6 +83,8 @@ struct MovieStorage {
     struct MovieType value;
 #if !__LP64__
     TimeBase timebase;
+    struct qt_movie_audio *audio;
+    OSErr audio_error;
     Fixed preferred_rate;
     int play_direction;
     Boolean active;
@@ -152,6 +154,9 @@ static void movie_anchor(struct MovieStorage *s)
 
 static Boolean mc_movie_looping(Movie movie);
 static Boolean mc_movie_palindrome(Movie movie);
+static void movie_audio_dispose(struct MovieStorage *s);
+static OSErr movie_audio_restart(struct MovieStorage *s);
+static int movie_audio_current(struct MovieStorage *s, TimeValue *value, Fixed *rate);
 static void mc_detach_movie(Movie movie);
 
 static TimeValue movie_clock_sync(struct MovieStorage *s)
@@ -161,6 +166,15 @@ static TimeValue movie_clock_sync(struct MovieStorage *s)
         s->timebase, tl->scale, NULL
     );
     Fixed rate = GetTimeBaseRate(s->timebase);
+    TimeValue audio_value;
+    Fixed audio_rate;
+    if (movie_audio_current(s, &audio_value, &audio_rate)) {
+        tl->position = audio_value;
+        if (audio_rate) s->play_direction = audio_rate < 0 ? -1 : 1;
+        SetTimeBaseRate(s->timebase, audio_rate);
+        movie_anchor(s);
+        return audio_value;
+    }
 
     if (rate)
         s->play_direction = rate < 0 ? -1 : 1;
@@ -212,6 +226,7 @@ static TimeValue movie_clock_sync(struct MovieStorage *s)
 
 static void movie_seek(struct MovieStorage *s, TimeValue value)
 {
+    movie_audio_dispose(s);
     struct qt_timeline *tl = &s->value.timeline;
 
     if (value < tl->begin)
@@ -221,6 +236,7 @@ static void movie_seek(struct MovieStorage *s, TimeValue value)
 
     tl->position = value;
     movie_anchor(s);
+    movie_audio_restart(s);
 }
 
 static TimeValue movie_record_value(
@@ -255,6 +271,7 @@ static TimeValue movie_record_value(
 
 #if !__LP64__
 #include "qt_movie_controller.inc"
+#include "qt_movie_audio.inc"
 #endif
 
 static Movie movie_new(TimeScale time_scale, TimeValue duration)
@@ -309,6 +326,7 @@ static void free_tracks(struct MovieTrackStorage **tracks, SInt32 count)
 static void movie_free(struct MovieStorage *storage)
 {
 #if !__LP64__
+    movie_audio_dispose(storage);
     mc_detach_movie(&storage->handle_value);
 #endif
 
@@ -26997,14 +27015,13 @@ void* SetMediaTimeScale(void)
 void SetMovieActive(Movie movie, Boolean active)
 {
     struct MovieStorage *s = movie_lookup(movie);
-    if (!s)
-        return;
-
-    /* Activation controls servicing, independently of the
-     * existing clock rate. No renderer resources exist yet. */
+    if (!s) return;
+    /* Preserve the clock while activation enables/disables audio servicing. */
+    movie_clock_sync(s);
     s->active = active != 0;
-    movies_error = noErr;
+    movies_error = movie_audio_restart(s);
 }
+
 #else
 void* SetMovieActive(void)
 {
@@ -27050,7 +27067,7 @@ void SetMovieActiveSegment(Movie movie, TimeValue start,
 
     movie_seek(s, tl->position);
     movie_clock_sync(s);
-    movies_error = noErr;
+    movies_error = s->audio_error;
 }
 #else
 void* SetMovieActiveSegment(void)
@@ -27282,8 +27299,7 @@ void SetMovieRate(Movie movie, Fixed rate)
     if (rate)
         s->play_direction = rate < 0 ? -1 : 1;
     SetTimeBaseRate(s->timebase, rate);
-
-    movies_error = noErr;
+    movies_error = movie_audio_restart(s);
 }
 #else
 void* SetMovieRate(void)
@@ -27317,7 +27333,7 @@ void SetMovieTime(Movie movie, const TimeRecord *value)
     }
 
     movie_seek(s, movie_record_value(s, value));
-    movies_error = noErr;
+    movies_error = s->audio_error;
 }
 #else
 void* SetMovieTime(void)
@@ -27409,7 +27425,7 @@ void SetMovieTimeValue(Movie movie, TimeValue value)
         return;
 
     movie_seek(s, value);
-    movies_error = noErr;
+    movies_error = s->audio_error;
 }
 #else
 void* SetMovieTimeValue(void)
@@ -28001,7 +28017,7 @@ void StartMovie(Movie movie)
     /* Apply the temporal bounds immediately, including
      * an attempt to start outwards at an endpoint. */
     movie_clock_sync(s);
-    movies_error = noErr;
+    movies_error = s->audio_error;
 }
 #else
 void* StartMovie(void)
