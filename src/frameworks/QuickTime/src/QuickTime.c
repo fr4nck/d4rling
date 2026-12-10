@@ -4070,11 +4070,13 @@ void* DisposeTextMediaUPP(void)
     return NULL;
 }
 
+#if __LP64__
 void* DisposeTimeBase(void)
 {
     if (verbose) puts("STUB: DisposeTimeBase called");
     return NULL;
 }
+#endif
 
 void* DisposeTrackEditState(void)
 {
@@ -5967,11 +5969,13 @@ void* GetTimeBasePrerollRate(void)
     return NULL;
 }
 
+#if __LP64__
 void* GetTimeBaseRate(void)
 {
     if (verbose) puts("STUB: GetTimeBaseRate called");
     return NULL;
 }
+#endif
 
 void* GetTimeBaseRateChangeStatus(void)
 {
@@ -6003,11 +6007,13 @@ void* GetTimeBaseThreadAttachState(void)
     return NULL;
 }
 
+#if __LP64__
 void* GetTimeBaseTime(void)
 {
     if (verbose) puts("STUB: GetTimeBaseTime called");
     return NULL;
 }
+#endif
 
 void* GetTimeBaseTimesForLastChange(void)
 {
@@ -15089,11 +15095,13 @@ void* NewTextMediaUPP(void)
     return NULL;
 }
 
+#if __LP64__
 void* NewTimeBase(void)
 {
     if (verbose) puts("STUB: NewTimeBase called");
     return NULL;
 }
+#endif
 
 void* NewTrackEditState(void)
 {
@@ -26962,11 +26970,13 @@ void* SetTimeBasePrerollRate(void)
     return NULL;
 }
 
+#if __LP64__
 void* SetTimeBaseRate(void)
 {
     if (verbose) puts("STUB: SetTimeBaseRate called");
     return NULL;
 }
+#endif
 
 void* SetTimeBaseStartTime(void)
 {
@@ -26980,11 +26990,13 @@ void* SetTimeBaseStopTime(void)
     return NULL;
 }
 
+#if __LP64__
 void* SetTimeBaseTime(void)
 {
     if (verbose) puts("STUB: SetTimeBaseTime called");
     return NULL;
 }
+#endif
 
 void* SetTimeBaseValue(void)
 {

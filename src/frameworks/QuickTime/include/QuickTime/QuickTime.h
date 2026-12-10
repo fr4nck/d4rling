@@ -220,6 +220,17 @@ TimeValue GetMovieDuration(Movie theMovie);
 TimeValue GetMovieTime(Movie theMovie, TimeRecord *currentTime);
 
 #if !__LP64__
+/* Standalone time bases. Master clocks and callbacks are not implemented. */
+TimeBase NewTimeBase(void);
+void DisposeTimeBase(TimeBase tb);
+TimeValue GetTimeBaseTime(TimeBase tb, TimeScale scale, TimeRecord *tr);
+void SetTimeBaseTime(TimeBase tb, const TimeRecord *tr);
+Fixed GetTimeBaseRate(TimeBase tb);
+void SetTimeBaseRate(TimeBase tb, Fixed rate);
+#endif
+
+
+#if !__LP64__
 /* Read-only movie file access. */
 OSErr OpenMovieFile(const FSSpec *fileSpec, short *resRefNum, SInt8 permission);
 OSErr CloseMovieFile(short resRefNum);
@@ -786,7 +797,9 @@ void* DisposeStartDocumentHandlerUPP(void);
 void* DisposeStartElementHandlerUPP(void);
 void* DisposeStdPixUPP(void);
 void* DisposeTextMediaUPP(void);
+#if __LP64__
 void* DisposeTimeBase(void);
+#endif
 void* DisposeTrackEditState(void);
 void* DisposeTrackMedia(void);
 void* DisposeTrackTransferUPP(void);
@@ -1062,13 +1075,17 @@ void* GetTimeBaseMasterClock(void);
 void* GetTimeBaseMasterOffsetTimeBase(void);
 void* GetTimeBaseMasterTimeBase(void);
 void* GetTimeBasePrerollRate(void);
+#if __LP64__
 void* GetTimeBaseRate(void);
+#endif
 void* GetTimeBaseRateChangeStatus(void);
 void* GetTimeBaseStartTime(void);
 void* GetTimeBaseStatus(void);
 void* GetTimeBaseStopTime(void);
 void* GetTimeBaseThreadAttachState(void);
+#if __LP64__
 void* GetTimeBaseTime(void);
+#endif
 void* GetTimeBaseTimesForLastChange(void);
 void* GetTrackActiveSegment(void);
 void* GetTrackAlternate(void);
@@ -2544,7 +2561,9 @@ void* NewStartDocumentHandlerUPP(void);
 void* NewStartElementHandlerUPP(void);
 void* NewStdPixUPP(void);
 void* NewTextMediaUPP(void);
+#if __LP64__
 void* NewTimeBase(void);
+#endif
 void* NewTrackEditState(void);
 #if __LP64__
 void* NewTrackMedia(void);
@@ -4500,10 +4519,14 @@ void* SetTimeBaseMasterClock(void);
 void* SetTimeBaseMasterTimeBase(void);
 void* SetTimeBaseOffsetTimeBase(void);
 void* SetTimeBasePrerollRate(void);
+#if __LP64__
 void* SetTimeBaseRate(void);
+#endif
 void* SetTimeBaseStartTime(void);
 void* SetTimeBaseStopTime(void);
+#if __LP64__
 void* SetTimeBaseTime(void);
+#endif
 void* SetTimeBaseValue(void);
 void* SetTimeBaseZero(void);
 void* SetTrackAlternate(void);
