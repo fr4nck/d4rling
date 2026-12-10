@@ -254,7 +254,11 @@ void* AddMovieToStorage(void);
 void* AddSampleTableEntriesToMedia(void);
 void* AddSampleTableToMedia(void);
 void* AddSoundDescriptionExtension(void);
+#if !__LP64__
+void AddTime(TimeRecord *dst, const TimeRecord *src);
+#else
 void* AddTime(void);
+#endif
 void* AddTrackReference(void);
 void* AddUserData(void);
 void* AddUserDataText(void);
@@ -471,7 +475,11 @@ void* ConvertMovieToDataRef(void);
 void* ConvertMovieToFile(void);
 void* ConvertTime(void);
 void* ConvertTimeAtRate1(void);
+#if !__LP64__
+void ConvertTimeScale(TimeRecord *record, TimeScale scale);
+#else
 void* ConvertTimeScale(void);
+#endif
 void* ConvertTimeToClockTime(void);
 void* CookieHGetCookie(void);
 void* CookieHSetCookie(void);
@@ -4570,7 +4578,11 @@ void* StopUsingWarholResFile(void);
 void* SubAtom(void);
 void* SubLeafAtom(void);
 void* SubLeafAtomNoSkip(void);
+#if !__LP64__
+void SubtractTime(TimeRecord *dst, const TimeRecord *src);
+#else
 void* SubtractTime(void);
+#endif
 void* SuggestIntermediatePixelFormatForRecompression(void);
 void* TCFrameNumberToTimeCode(void);
 void* TCFrameNumberToTimeCodeCounter(void);
