@@ -209,14 +209,14 @@ OSErr NewMovieFromDataRef(Movie *m, short flags, short *id,
 OSErr EnterMovies(void);
 void ExitMovies(void);
 OSErr GetMoviesError(void);
-/* Only flags == 0 is supported. */
+/* i386 also supports newMovieActive. */
 Movie NewMovie(SInt32 flags);
 void DisposeMovie(Movie theMovie);
 TimeScale GetMovieTimeScale(Movie theMovie);
 /* Converts the duration, the active segment and the current time. */
 void SetMovieTimeScale(Movie theMovie, TimeScale timeScale);
 TimeValue GetMovieDuration(Movie theMovie);
-/* currentTime must be NULL: time bases are not implemented. */
+/* i386: currentTime may receive the movie TimeRecord. */
 TimeValue GetMovieTime(Movie theMovie, TimeRecord *currentTime);
 
 #if !__LP64__
@@ -973,8 +973,16 @@ void* GetMediaTimeScale(void);
 #endif
 void* GetMediaTrack(void);
 void* GetMediaUserData(void);
+#if !__LP64__
+Boolean GetMovieActive(Movie movie);
+#else
 void* GetMovieActive(void);
+#endif
+#if !__LP64__
+void GetMovieActiveSegment(Movie movie, TimeValue *start, TimeValue *duration);
+#else
 void* GetMovieActiveSegment(void);
+#endif
 void* GetMovieAnchorDataRef(void);
 void* GetMovieAudioBalance(void);
 void* GetMovieAudioContext(void);
@@ -1018,21 +1026,33 @@ void* GetMovieParentTrack(void);
 void* GetMoviePict(void);
 void* GetMoviePosterPict(void);
 void* GetMoviePosterTime(void);
+#if !__LP64__
+Fixed GetMoviePreferredRate(Movie movie);
+#else
 void* GetMoviePreferredRate(void);
+#endif
 void* GetMoviePreferredVolume(void);
 void* GetMoviePreviewMode(void);
 void* GetMoviePreviewTime(void);
 void* GetMovieProgressProc(void);
 void* GetMoviePropertyAtom(void);
 void* GetMovieQTList(void);
+#if !__LP64__
+Fixed GetMovieRate(Movie movie);
+#else
 void* GetMovieRate(void);
+#endif
 void* GetMovieRateChangeConstraints(void);
 void* GetMovieSeed(void);
 void* GetMovieSegmentDisplayBoundsRgn(void);
 void* GetMovieSelection(void);
 void* GetMovieStatus(void);
 void* GetMovieThreadAttachState(void);
+#if !__LP64__
+TimeBase GetMovieTimeBase(Movie movie);
+#else
 void* GetMovieTimeBase(void);
+#endif
 void* GetMovieTrack(void);
 #if __LP64__
 void* GetMovieTrackCount(void);
@@ -1156,8 +1176,16 @@ void* GetUserDataAtom(void);
 void* GetUserDataItem(void);
 void* GetUserDataText(void);
 void* GetWarholVersion(void);
+#if !__LP64__
+void GoToBeginningOfMovie(Movie movie);
+#else
 void* GoToBeginningOfMovie(void);
+#endif
+#if !__LP64__
+void GoToEndOfMovie(Movie movie);
+#else
 void* GoToEndOfMovie(void);
+#endif
 void* GraphicsExportCanTranscode(void);
 void* GraphicsExportCanUseCompressor(void);
 void* GraphicsExportDoExport(void);
@@ -1746,7 +1774,11 @@ void* InvokeUpdaterAppHandleMenuEventUPP(void);
 void* InvokeUseThisTrackForTimeTableUPP(void);
 void* InvokeVdigIntUPP(void);
 void* InvokeYUVPtrsUPP(void);
+#if !__LP64__
+Boolean IsMovieDone(Movie movie);
+#else
 void* IsMovieDone(void);
+#endif
 void* IsQuickTimeRegistered(void);
 void* IsQuickTimeVersionRegistered(void);
 void* IsScrapMovie(void);
@@ -2286,7 +2318,11 @@ void* MovieMediaLoadChildMovieFromDataReferenceWithQTListParams(void);
 void* MovieMediaRecompose(void);
 void* MovieMediaSetChildMovieDataReference(void);
 void* MovieSearchText(void);
+#if !__LP64__
+void MoviesTask(Movie movie, long maxMilliSecToUse);
+#else
 void* MoviesTask(void);
+#endif
 void* MusicDerivedCloseResFile(void);
 void* MusicDerivedMIDISend(void);
 void* MusicDerivedOpenResFile(void);
@@ -2612,7 +2648,11 @@ void* PluginHelperTarget(void);
 void* PluginHelperVersion(void);
 void* PrePrerollMovie(void);
 void* PreflightMovie(void);
+#if !__LP64__
+OSErr PrerollMovie(Movie movie, TimeValue time, Fixed rate);
+#else
 void* PrerollMovie(void);
+#endif
 void* PreviewEvent(void);
 void* PreviewMakePreview(void);
 void* PreviewMakePreviewFromDataRef(void);
@@ -4456,8 +4496,16 @@ void* SetMediaQuality(void);
 void* SetMediaSampleDescription(void);
 void* SetMediaShadowSync(void);
 void* SetMediaTimeScale(void);
+#if !__LP64__
+void SetMovieActive(Movie movie, Boolean active);
+#else
 void* SetMovieActive(void);
+#endif
+#if !__LP64__
+void SetMovieActiveSegment(Movie movie, TimeValue start, TimeValue duration);
+#else
 void* SetMovieActiveSegment(void);
+#endif
 void* SetMovieAnchorDataRef(void);
 void* SetMovieAudioBalance(void);
 void* SetMovieAudioContext(void);
@@ -4484,16 +4532,32 @@ void* SetMovieMovieControllerAssociationForIdleManager(void);
 void* SetMovieParentTrack(void);
 void* SetMoviePlayHints(void);
 void* SetMoviePosterTime(void);
+#if !__LP64__
+void SetMoviePreferredRate(Movie movie, Fixed rate);
+#else
 void* SetMoviePreferredRate(void);
+#endif
 void* SetMoviePreferredVolume(void);
 void* SetMoviePreviewMode(void);
 void* SetMoviePreviewTime(void);
 void* SetMovieProgressProc(void);
 void* SetMoviePropertyAtom(void);
+#if !__LP64__
+void SetMovieRate(Movie movie, Fixed rate);
+#else
 void* SetMovieRate(void);
+#endif
 void* SetMovieSelection(void);
+#if !__LP64__
+void SetMovieTime(Movie movie, const TimeRecord *value);
+#else
 void* SetMovieTime(void);
+#endif
+#if !__LP64__
+void SetMovieTimeValue(Movie movie, TimeValue value);
+#else
 void* SetMovieTimeValue(void);
+#endif
 void* SetMovieUseTrackForTimeTableCallBack(void);
 void* SetMovieVideoOutput(void);
 void* SetMovieVisualBrightness(void);
@@ -4593,10 +4657,18 @@ void* SpriteMediaSpriteIndexToID(void);
 void* SpriteWorldHitTest(void);
 void* SpriteWorldIdle(void);
 void* StandardGetFilePreview(void);
+#if !__LP64__
+void StartMovie(Movie movie);
+#else
 void* StartMovie(void);
+#endif
 void* StartUsingWarholResFile(void);
 void* StdPix(void);
+#if !__LP64__
+void StopMovie(Movie movie);
+#else
 void* StopMovie(void);
+#endif
 void* StopUsingWarholResFile(void);
 void* SubAtom(void);
 void* SubLeafAtom(void);

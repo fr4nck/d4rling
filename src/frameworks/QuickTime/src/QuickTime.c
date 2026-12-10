@@ -20,6 +20,10 @@
 
 #include <QuickTime/QuickTime.h>
 #include <stdlib.h>
+#include <stdint.h>
+#if !__LP64__
+#include <mach/mach_time.h>
+#endif
 #include <string.h>
 #include <stdio.h>
 #include <CarbonCore/MacErrors.h>
@@ -77,6 +81,11 @@ struct MovieStorage {
     struct MovieType *handle_value;
     struct MovieType value;
 #if !__LP64__
+    TimeBase timebase;
+    Fixed preferred_rate;
+    int play_direction;
+    Boolean active;
+    Boolean explicit_segment;
     struct MovieTrackStorage **tracks;
     SInt32 track_count;
     Boolean saved;           /* stored by AddMovieResource */
@@ -113,6 +122,106 @@ static struct MovieStorage *movie_lookup(Movie movie)
     return storage;
 }
 
+
+#if !__LP64__
+/* The Movie owns this TimeBase. TimeRecord inputs from unrelated
+ * TimeBases require clock conversion, outside this subset. */
+extern __attribute__((visibility("hidden")))
+TimeBase qt_movie_timebase_new(void);
+
+extern __attribute__((visibility("hidden")))
+void qt_movie_timebase_dispose(TimeBase base);
+
+static void movie_make_record(
+    struct MovieStorage *s, TimeValue value,
+    TimeRecord *r, TimeBase base)
+{
+    r->value.hi = 0;
+    r->value.lo = (UInt32)value;
+    r->scale = s->value.timeline.scale;
+    r->base = base;
+}
+
+static void movie_anchor(struct MovieStorage *s)
+{
+    TimeRecord r;
+    movie_make_record(s, s->value.timeline.position, &r, NULL);
+    SetTimeBaseTime(s->timebase, &r);
+}
+
+static TimeValue movie_clock_sync(struct MovieStorage *s)
+{
+    struct qt_timeline *tl = &s->value.timeline;
+    TimeValue raw = GetTimeBaseTime(
+        s->timebase, tl->scale, NULL
+    );
+    Fixed rate = GetTimeBaseRate(s->timebase);
+
+    if (rate)
+        s->play_direction = rate < 0 ? -1 : 1;
+
+    TimeValue value = raw;
+
+    if (value < tl->begin)
+        value = tl->begin;
+    if (value > tl->end)
+        value = tl->end;
+
+    tl->position = value;
+
+    if (value != raw ||
+        (rate > 0 && value >= tl->end) ||
+        (rate < 0 && value <= tl->begin)) {
+        SetTimeBaseRate(s->timebase, 0);
+        movie_anchor(s);
+    }
+
+    return value;
+}
+
+static void movie_seek(struct MovieStorage *s, TimeValue value)
+{
+    struct qt_timeline *tl = &s->value.timeline;
+
+    if (value < tl->begin)
+        value = tl->begin;
+    if (value > tl->end)
+        value = tl->end;
+
+    tl->position = value;
+    movie_anchor(s);
+}
+
+static TimeValue movie_record_value(
+    struct MovieStorage *s, const TimeRecord *r)
+{
+    /* Work with unsigned magnitude only after rejecting
+     * negative values. Divide first to avoid i386 overflow. */
+    if (r->value.hi < 0)
+        return s->value.timeline.begin;
+
+    uint64_t value =
+        ((uint64_t)(uint32_t)r->value.hi << 32) |
+        (uint32_t)r->value.lo;
+
+    uint64_t scale = (uint32_t)r->scale;
+    uint64_t target = (uint32_t)s->value.timeline.scale;
+
+    uint64_t q = value / scale;
+    uint64_t rem = value % scale;
+
+    if (q > (uint64_t)INT32_MAX / target)
+        return s->value.timeline.end;
+
+    uint64_t converted = q*target + rem*target/scale;
+
+    if (converted > (uint64_t)INT32_MAX)
+        return s->value.timeline.end;
+
+    return (TimeValue)converted;
+}
+#endif
+
 static Movie movie_new(TimeScale time_scale, TimeValue duration)
 {
     struct MovieStorage *storage = calloc(1, sizeof(*storage));
@@ -125,6 +234,19 @@ static Movie movie_new(TimeScale time_scale, TimeValue duration)
         movies_error = paramErr;
         return NULL;
     }
+#if !__LP64__
+    storage->timebase = qt_movie_timebase_new();
+    if (!storage->timebase) {
+        free(storage);
+        movies_error = memFullErr;
+        return NULL;
+    }
+
+    storage->preferred_rate = 65536;
+    storage->play_direction = 1;
+    SetTimeBaseRate(storage->timebase, 0);
+    movie_anchor(storage);
+#endif
     storage->handle_value = &storage->value;
     storage->next = movie_list;
     movie_list = storage;
@@ -153,6 +275,7 @@ static void movie_free(struct MovieStorage *storage)
 {
 #if !__LP64__
     free_tracks(storage->tracks,storage->track_count);
+    qt_movie_timebase_dispose(storage->timebase);
 #endif
     free(storage);
 }
@@ -459,7 +582,7 @@ static void movie_follow_tracks(struct MovieStorage *s)
     if (!built)
         return;
 
-    int full=tl->begin==0 && tl->end==tl->duration;
+    int full=!s->explicit_segment;
 
     tl->duration=longest;
     if (full || tl->end>longest)
@@ -470,6 +593,7 @@ static void movie_follow_tracks(struct MovieStorage *s)
         tl->position=tl->end;
     if (tl->position<tl->begin)
         tl->position=tl->begin;
+    movie_clock_sync(s);
 }
 
 /* Serialize the movie and replace the contents of a data fork. Every check
@@ -2348,6 +2472,7 @@ OSErr CreateMovieFile(const FSSpec *fileSpec, OSType creator,
         FSpDelete(fileSpec);
         return movies_error = err;
     }
+    (*movie_slot(movie))->active = (createMovieFileFlags & newMovieActive) != 0;
     *resRefNum = fork;
     *newmovie = movie;
     return movies_error = noErr;
@@ -5252,17 +5377,53 @@ void* GetMediaUserData(void)
     return NULL;
 }
 
+#if !__LP64__
+Boolean GetMovieActive(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return 0;
+
+    movies_error = noErr;
+    return s->active;
+}
+#else
 void* GetMovieActive(void)
 {
     if (verbose) puts("STUB: GetMovieActive called");
     return NULL;
 }
+#endif
 
+#if !__LP64__
+void GetMovieActiveSegment(Movie movie, TimeValue *start,
+                           TimeValue *duration)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    if (!s->explicit_segment) {
+        if (start)
+            *start = -1;
+        /* The duration output is unspecified in this mode. */
+    } else {
+        if (start)
+            *start = s->value.timeline.begin;
+        if (duration)
+            *duration = s->value.timeline.end -
+                        s->value.timeline.begin;
+    }
+
+    movies_error = noErr;
+}
+#else
 void* GetMovieActiveSegment(void)
 {
     if (verbose) puts("STUB: GetMovieActiveSegment called");
     return NULL;
 }
+#endif
 
 void* GetMovieAnchorDataRef(void)
 {
@@ -5572,11 +5733,23 @@ void* GetMoviePosterTime(void)
     return NULL;
 }
 
+#if !__LP64__
+Fixed GetMoviePreferredRate(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return 0;
+
+    movies_error = noErr;
+    return s->preferred_rate;
+}
+#else
 void* GetMoviePreferredRate(void)
 {
     if (verbose) puts("STUB: GetMoviePreferredRate called");
     return NULL;
 }
+#endif
 
 void* GetMoviePreferredVolume(void)
 {
@@ -5614,11 +5787,25 @@ void* GetMovieQTList(void)
     return NULL;
 }
 
+#if !__LP64__
+Fixed GetMovieRate(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return 0;
+
+    movie_clock_sync(s);
+    movies_error = noErr;
+
+    return GetTimeBaseRate(s->timebase);
+}
+#else
 void* GetMovieRate(void)
 {
     if (verbose) puts("STUB: GetMovieRate called");
     return NULL;
 }
+#endif
 
 void* GetMovieRateChangeConstraints(void)
 {
@@ -5656,6 +5843,18 @@ void* GetMovieThreadAttachState(void)
     return NULL;
 }
 
+#if !__LP64__
+TimeValue GetMovieTime(Movie movie, TimeRecord *currentTime)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s) return 0;
+    TimeValue value = movie_clock_sync(s);
+    if (currentTime)
+        movie_make_record(s, value, currentTime, s->timebase);
+    movies_error = noErr;
+    return value;
+}
+#else
 TimeValue GetMovieTime(Movie theMovie, TimeRecord *currentTime)
 {
     struct MovieStorage *storage = movie_lookup(theMovie);
@@ -5669,12 +5868,27 @@ TimeValue GetMovieTime(Movie theMovie, TimeRecord *currentTime)
     movies_error = noErr;
     return storage->value.timeline.position;
 }
+#endif
 
+#if !__LP64__
+TimeBase GetMovieTimeBase(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return NULL;
+
+    movie_clock_sync(s);
+    movies_error = noErr;
+
+    return s->timebase;
+}
+#else
 void* GetMovieTimeBase(void)
 {
     if (verbose) puts("STUB: GetMovieTimeBase called");
     return NULL;
 }
+#endif
 
 TimeScale GetMovieTimeScale(Movie theMovie)
 {
@@ -6452,17 +6666,45 @@ void* GetWarholVersion(void)
     return NULL;
 }
 
+#if !__LP64__
+void GoToBeginningOfMovie(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    movie_seek(s, s->value.timeline.begin);
+    movie_clock_sync(s);
+
+    movies_error = noErr;
+}
+#else
 void* GoToBeginningOfMovie(void)
 {
     if (verbose) puts("STUB: GoToBeginningOfMovie called");
     return NULL;
 }
+#endif
 
+#if !__LP64__
+void GoToEndOfMovie(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    movie_seek(s, s->value.timeline.end);
+    movie_clock_sync(s);
+
+    movies_error = noErr;
+}
+#else
 void* GoToEndOfMovie(void)
 {
     if (verbose) puts("STUB: GoToEndOfMovie called");
     return NULL;
 }
+#endif
 
 void* GraphicsExportCanTranscode(void)
 {
@@ -10027,11 +10269,31 @@ void* InvokeYUVPtrsUPP(void)
     return NULL;
 }
 
+#if !__LP64__
+Boolean IsMovieDone(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return 0;
+
+    TimeValue position = movie_clock_sync(s);
+    struct qt_timeline *tl = &s->value.timeline;
+
+    Boolean done =
+        s->play_direction < 0 ?
+            position <= tl->begin :
+            position >= tl->end;
+
+    movies_error = noErr;
+    return done;
+}
+#else
 void* IsMovieDone(void)
 {
     if (verbose) puts("STUB: IsMovieDone called");
     return NULL;
 }
+#endif
 
 void* IsQuickTimeRegistered(void)
 {
@@ -13287,11 +13549,73 @@ void* MovieSearchText(void)
     return NULL;
 }
 
+#if !__LP64__
+void MoviesTask(Movie movie, long maxMilliSecToUse)
+{
+    if (!movies_entered) {
+        movies_error = movieToolboxUninitialized;
+        return;
+    }
+
+    if (maxMilliSecToUse < 0) {
+        movies_error = paramErr;
+        return;
+    }
+
+    if (movie) {
+        struct MovieStorage *s = movie_lookup(movie);
+        if (!s)
+            return;
+
+        if (s->active)
+            movie_clock_sync(s);
+
+        movies_error = noErr;
+        return;
+    }
+
+    /* A NULL movie services all active movies once,
+     * subject to the supplied positive time budget. */
+    mach_timebase_info_data_t clock_info;
+    uint64_t started = 0;
+
+    if (maxMilliSecToUse > 0) {
+        if (mach_timebase_info(&clock_info) != 0 ||
+            !clock_info.denom) {
+            movies_error = unimpErr;
+            return;
+        }
+        started = mach_absolute_time();
+    }
+
+    int serviced = 0;
+
+    for (struct MovieStorage *s = movie_list; s; s = s->next) {
+        if (!s->active)
+            continue;
+
+        if (serviced && maxMilliSecToUse > 0) {
+            uint64_t elapsed = mach_absolute_time() - started;
+            long double ns = (long double)elapsed *
+                             clock_info.numer / clock_info.denom;
+
+            if (ns >= (long double)maxMilliSecToUse * 1000000.0L)
+                break;
+        }
+
+        movie_clock_sync(s);
+        serviced = 1;
+    }
+
+    movies_error = noErr;
+}
+#else
 void* MoviesTask(void)
 {
     if (verbose) puts("STUB: MoviesTask called");
     return NULL;
 }
+#endif
 
 void* MusicDerivedCloseResFile(void)
 {
@@ -14283,12 +14607,23 @@ Movie NewMovie(SInt32 flags)
         movies_error = movieToolboxUninitialized;
         return NULL;
     }
+#if !__LP64__
+    if (flags & ~newMovieActive) {
+        movies_error = unimpErr;
+        return NULL;
+    }
+    Movie movie = movie_new(600, 0);
+    if (movie)
+        (*movie_slot(movie))->active = (flags & newMovieActive) != 0;
+    return movie;
+#else
     /* No active movie, data reference or playback is implemented. */
     if (flags != 0) {
         movies_error = unimpErr;
         return NULL;
     }
     return movie_new(600, 0);
+#endif
 }
 
 void* NewMovieController(void)
@@ -14365,7 +14700,7 @@ OSErr NewMovieFromDataRef(Movie *m, short flags, short *id,
         return movies_error = movieToolboxUninitialized;
     if (!m)
         return movies_error = paramErr;
-    if (flags != 0)
+    if (flags & ~newMovieActive)
         return movies_error = unimpErr;
     if (dataRefType != PointerDataHandlerSubType)
         return movies_error = cantFindHandler;
@@ -14413,6 +14748,7 @@ OSErr NewMovieFromDataRef(Movie *m, short flags, short *id,
     }
 
     struct MovieStorage *storage=*movie_slot(*m);
+    storage->active=(flags & newMovieActive)!=0;
     storage->tracks=tracks;
     storage->track_count=count;
     return movies_error=noErr;
@@ -14446,7 +14782,7 @@ OSErr NewMovieFromFile(Movie *theMovie, short resRefNum,
         return movies_error = paramErr;
 
     /* This importer supports data-fork movies only. */
-    if (newMovieFlags != 0 ||
+    if ((newMovieFlags & ~newMovieActive) ||
         (resId && *resId != 0 && *resId != movieInDataForkResID))
         return movies_error = unimpErr;
 
@@ -15447,11 +15783,49 @@ void* PreflightMovie(void)
     return NULL;
 }
 
+#if !__LP64__
+OSErr PrerollMovie(Movie movie, TimeValue time, Fixed rate)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return movies_error;
+
+    if (time < 0 || time > s->value.timeline.duration)
+        return movies_error = invalidTime;
+
+    /* PCM is already resident in our supported importer.
+     * Do not pretend metadata-only tracks have been decoded. */
+    for (SInt32 i = 0; i < s->track_count; ++i) {
+        struct MovieTrackStorage *t = s->tracks[i];
+
+        if (!t->enabled)
+            continue;
+
+        if (t->editing)
+            return movies_error = paramErr;
+
+        if (t->edits_error != noErr)
+            return movies_error = t->edits_error;
+
+        if (!t->has_media || t->track.handler != 0x736f756e)
+            return movies_error = unimpErr;
+
+        if (t->media.samples > 0 && !t->pcm)
+            return movies_error = unimpErr;
+    }
+
+    /* Temporal readiness only, without seeking, starting,
+     * allocating audio channels or invoking a codec. */
+    (void)rate;
+    return movies_error = noErr;
+}
+#else
 void* PrerollMovie(void)
 {
     if (verbose) puts("STUB: PrerollMovie called");
     return NULL;
 }
+#endif
 
 void* PreviewEvent(void)
 {
@@ -26524,17 +26898,72 @@ void* SetMediaTimeScale(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetMovieActive(Movie movie, Boolean active)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    /* Activation controls servicing, independently of the
+     * existing clock rate. No renderer resources exist yet. */
+    s->active = active != 0;
+    movies_error = noErr;
+}
+#else
 void* SetMovieActive(void)
 {
     if (verbose) puts("STUB: SetMovieActive called");
     return NULL;
 }
+#endif
 
+#if !__LP64__
+void SetMovieActiveSegment(Movie movie, TimeValue start,
+                           TimeValue duration)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    struct qt_timeline *tl = &s->value.timeline;
+
+    /* Validate before changing the temporal state. */
+    if (start != -1) {
+        if (start < 0 || start > tl->duration) {
+            movies_error = invalidTime;
+            return;
+        }
+
+        if (duration < 0 || duration > tl->duration - start) {
+            movies_error = invalidDuration;
+            return;
+        }
+    }
+
+    movie_clock_sync(s);
+
+    if (start == -1) {
+        s->explicit_segment = 0;
+        tl->begin = 0;
+        tl->end = tl->duration;
+    } else {
+        s->explicit_segment = 1;
+        tl->begin = start;
+        tl->end = start + duration;
+    }
+
+    movie_seek(s, tl->position);
+    movie_clock_sync(s);
+    movies_error = noErr;
+}
+#else
 void* SetMovieActiveSegment(void)
 {
     if (verbose) puts("STUB: SetMovieActiveSegment called");
     return NULL;
 }
+#endif
 
 void* SetMovieAnchorDataRef(void)
 {
@@ -26692,11 +27121,30 @@ void* SetMoviePosterTime(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetMoviePreferredRate(Movie movie, Fixed rate)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    /* Zero is not a valid preferred playback rate.
+     * Error reporting is provisional pending Apple comparison. */
+    if (!rate) {
+        movies_error = paramErr;
+        return;
+    }
+
+    s->preferred_rate = rate;
+    movies_error = noErr;
+}
+#else
 void* SetMoviePreferredRate(void)
 {
     if (verbose) puts("STUB: SetMoviePreferredRate called");
     return NULL;
 }
+#endif
 
 void* SetMoviePreferredVolume(void)
 {
@@ -26728,11 +27176,27 @@ void* SetMoviePropertyAtom(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetMovieRate(Movie movie, Fixed rate)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    movie_clock_sync(s);
+    if (rate)
+        s->play_direction = rate < 0 ? -1 : 1;
+    SetTimeBaseRate(s->timebase, rate);
+
+    movies_error = noErr;
+}
+#else
 void* SetMovieRate(void)
 {
     if (verbose) puts("STUB: SetMovieRate called");
     return NULL;
 }
+#endif
 
 void* SetMovieSelection(void)
 {
@@ -26740,11 +27204,33 @@ void* SetMovieSelection(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetMovieTime(Movie movie, const TimeRecord *value)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    if (!value || value->scale <= 0) {
+        movies_error = paramErr;
+        return;
+    }
+
+    if (value->base && value->base != s->timebase) {
+        movies_error = unimpErr;
+        return;
+    }
+
+    movie_seek(s, movie_record_value(s, value));
+    movies_error = noErr;
+}
+#else
 void* SetMovieTime(void)
 {
     if (verbose) puts("STUB: SetMovieTime called");
     return NULL;
 }
+#endif
 
 void SetMovieTimeScale(Movie theMovie, TimeScale timeScale)
 {
@@ -26752,6 +27238,9 @@ void SetMovieTimeScale(Movie theMovie, TimeScale timeScale)
     if (!storage)
         return;
     /* Converts the duration, the active segment and the current time. */
+#if !__LP64__
+    movie_clock_sync(storage);
+#endif
     struct qt_timeline timeline = storage->value.timeline;
     if (qt_timeline_rescale(&timeline, timeScale) != 0) {
         movies_error = paramErr;
@@ -26808,17 +27297,32 @@ void SetMovieTimeScale(Movie theMovie, TimeScale timeScale)
 #endif
     storage->value.timeline = timeline;
 #if !__LP64__
+    movie_anchor(storage);
+#endif
+#if !__LP64__
     /* A built or edited movie keeps the duration of its tracks. */
     movie_follow_tracks(storage);
 #endif
     movies_error = noErr;
 }
 
+#if !__LP64__
+void SetMovieTimeValue(Movie movie, TimeValue value)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    movie_seek(s, value);
+    movies_error = noErr;
+}
+#else
 void* SetMovieTimeValue(void)
 {
     if (verbose) puts("STUB: SetMovieTimeValue called");
     return NULL;
 }
+#endif
 
 void* SetMovieUseTrackForTimeTableCallBack(void)
 {
@@ -27390,11 +27894,27 @@ void* StandardGetFilePreview(void)
     return NULL;
 }
 
+#if !__LP64__
+void StartMovie(Movie movie)
+{
+    struct MovieStorage *s = movie_lookup(movie);
+    if (!s)
+        return;
+
+    SetMovieRate(movie, s->preferred_rate);
+
+    /* Apply the temporal bounds immediately, including
+     * an attempt to start outwards at an endpoint. */
+    movie_clock_sync(s);
+    movies_error = noErr;
+}
+#else
 void* StartMovie(void)
 {
     if (verbose) puts("STUB: StartMovie called");
     return NULL;
 }
+#endif
 
 void* StartUsingWarholResFile(void)
 {
@@ -27408,11 +27928,18 @@ void* StdPix(void)
     return NULL;
 }
 
+#if !__LP64__
+void StopMovie(Movie movie)
+{
+    SetMovieRate(movie, 0);
+}
+#else
 void* StopMovie(void)
 {
     if (verbose) puts("STUB: StopMovie called");
     return NULL;
 }
+#endif
 
 void* StopUsingWarholResFile(void)
 {

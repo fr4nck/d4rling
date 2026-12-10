@@ -179,8 +179,20 @@ TimeBase NewTimeBase(void)
 }
 
 
+/* Movie-owned time bases are borrowed public handles.
+ * Their lifetime is managed by MovieStorage, not by callers. */
+struct qt_movie_owned_node {
+    TimeBase base;
+    struct qt_movie_owned_node *next;
+};
+
+static struct qt_movie_owned_node *qt_movie_owned;
+
 void DisposeTimeBase(TimeBase tb)
 {
+    for (struct qt_movie_owned_node *n = qt_movie_owned; n; n = n->next)
+        if (n->base == tb) return;
+
     if (!tb) return;
 
     struct qt_timebase **slot=tb_slot(tb);
@@ -190,6 +202,46 @@ void DisposeTimeBase(TimeBase tb)
 
     *slot=p->next;
     free(p);
+}
+
+__attribute__((visibility("hidden")))
+TimeBase qt_movie_timebase_new(void)
+{
+    struct qt_movie_owned_node *node =
+        calloc(1, sizeof(*node));
+
+    if (!node)
+        return NULL;
+
+    node->base = NewTimeBase();
+
+    if (!node->base) {
+        free(node);
+        return NULL;
+    }
+
+    node->next = qt_movie_owned;
+    qt_movie_owned = node;
+
+    return node->base;
+}
+
+__attribute__((visibility("hidden")))
+void qt_movie_timebase_dispose(TimeBase base)
+{
+    struct qt_movie_owned_node **slot = &qt_movie_owned;
+
+    while (*slot && (*slot)->base != base)
+        slot = &(*slot)->next;
+
+    if (!*slot)
+        return;
+
+    struct qt_movie_owned_node *node = *slot;
+    *slot = node->next;
+
+    free(node);
+    DisposeTimeBase(base);
 }
 
 

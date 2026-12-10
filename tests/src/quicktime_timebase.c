@@ -70,6 +70,29 @@ static int64_t tb_test_model_scale(int64_t v, int32_t from, int32_t to)
     return (int64_t)converted;
 }
 
+/* Preserve the pre-existing requested-scale elapsed-time precision.
+ * These four cases compare with the prior clock path, not an Apple oracle. */
+static void check_elapsed_precision(void)
+{
+    long double saved_clock=fake_clock;
+    for (int direction=-1; direction<=1; direction+=2) {
+        for (int paused=0; paused<=1; ++paused) {
+            fake_clock=0;
+            TimeBase tb=NewTimeBase();
+            CHECK(tb!=NULL);
+            if (!tb) continue;
+            TimeRecord r=record(0,600,NULL);
+            SetTimeBaseTime(tb,&r);
+            SetTimeBaseRate(tb,direction*65536);
+            fake_clock=0.75L/1000000.0L;
+            if (paused) SetTimeBaseRate(tb,0);
+            CHECK(read_value(tb,2000000)==direction);
+            DisposeTimeBase(tb);
+        }
+    }
+    fake_clock=saved_clock;
+}
+
 /* Fixed black-box public-API observations: Mojave 10.14.6 (18G9323),
  * QT-APPLE-ORACLE-17 / TIMEBASE-EXPECTED.json, zero-based indices below.
  * Index 5068 intentionally keeps Apple's expectation. The archived candidate
@@ -225,6 +248,7 @@ int main(void)
 
 #ifdef QT_TIMEBASE_NATIVE
     check_saved_timebase_observations(a);
+    check_elapsed_precision();
 
     const int scales[]={1,7,600,1000,44100,48000};
 
