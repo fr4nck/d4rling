@@ -31,6 +31,7 @@
 #include <CarbonCore/Files.h>
 #include <CarbonCore/MacMemory.h>
 #include <CarbonCore/Resources.h>
+#include <pthread.h>
 #endif
 #include "qt_movie_internal.h"
 #include "qt_mov_probe.h"
@@ -149,6 +150,9 @@ static void movie_anchor(struct MovieStorage *s)
     SetTimeBaseTime(s->timebase, &r);
 }
 
+static Boolean mc_movie_looping(Movie movie);
+static void mc_detach_movie(Movie movie);
+
 static TimeValue movie_clock_sync(struct MovieStorage *s)
 {
     struct qt_timeline *tl = &s->value.timeline;
@@ -161,6 +165,22 @@ static TimeValue movie_clock_sync(struct MovieStorage *s)
         s->play_direction = rate < 0 ? -1 : 1;
 
     TimeValue value = raw;
+
+    /* A controller loop retains the overrun, including multiple periods.
+     * Zero-length segments retain the ordinary stopped endpoint behavior. */
+    if (rate && tl->end > tl->begin &&
+        mc_movie_looping(&s->handle_value) &&
+        ((rate > 0 && raw >= tl->end) ||
+         (rate < 0 && raw <= tl->begin))) {
+        int64_t span = (int64_t)tl->end - tl->begin;
+        int64_t offset = ((int64_t)raw - tl->begin) % span;
+        if (offset < 0) offset += span;
+        value = (TimeValue)(tl->begin + offset);
+        if (rate < 0 && value == tl->begin) value = tl->end;
+        tl->position = value;
+        movie_anchor(s);
+        return value;
+    }
 
     if (value < tl->begin)
         value = tl->begin;
@@ -222,6 +242,10 @@ static TimeValue movie_record_value(
 }
 #endif
 
+#if !__LP64__
+#include "qt_movie_controller.inc"
+#endif
+
 static Movie movie_new(TimeScale time_scale, TimeValue duration)
 {
     struct MovieStorage *storage = calloc(1, sizeof(*storage));
@@ -273,6 +297,10 @@ static void free_tracks(struct MovieTrackStorage **tracks, SInt32 count)
 
 static void movie_free(struct MovieStorage *storage)
 {
+#if !__LP64__
+    mc_detach_movie(&storage->handle_value);
+#endif
+
 #if !__LP64__
     free_tracks(storage->tracks,storage->track_count);
     qt_movie_timebase_dispose(storage->timebase);
@@ -3625,11 +3653,13 @@ void DisposeMovie(Movie theMovie)
     movies_error = noErr;
 }
 
+#if __LP64__
 void* DisposeMovieController(void)
 {
     if (verbose) puts("STUB: DisposeMovieController called");
     return NULL;
 }
+#endif
 
 void* DisposeMovieDrawingCompleteUPP(void)
 {
@@ -10424,11 +10454,13 @@ void* MCCut(void)
     return NULL;
 }
 
+#if __LP64__
 void* MCDoAction(void)
 {
     if (verbose) puts("STUB: MCDoAction called");
     return NULL;
 }
+#endif
 
 void* MCDraw(void)
 {
@@ -14665,11 +14697,13 @@ Movie NewMovie(SInt32 flags)
 #endif
 }
 
+#if __LP64__
 void* NewMovieController(void)
 {
     if (verbose) puts("STUB: NewMovieController called");
     return NULL;
 }
+#endif
 
 void* NewMovieDrawingCompleteUPP(void)
 {
@@ -14726,6 +14760,8 @@ void* NewMovieFromDataFork64(void)
 }
 
 #if !__LP64__
+#include "qt_wave_import.inc"
+
 OSErr NewMovieFromDataRef(Movie *m, short flags, short *id,
                           Handle dataRef, OSType dataRefType)
 {
@@ -14749,6 +14785,12 @@ OSErr NewMovieFromDataRef(Movie *m, short flags, short *id,
     record = (const PointerDataRefRecord *)*dataRef;
     if (!record->data || record->dataLength <= 0)
         return movies_error = invalidDataRef;
+
+    if ((size_t)record->dataLength >= 12 &&
+        !memcmp(record->data, "RIFF", 4) &&
+        !memcmp((const unsigned char *)record->data + 8, "WAVE", 4))
+        return movies_error = movie_from_wave(m, flags, record->data,
+                                               (size_t)record->dataLength);
 
     status = qt_mov_probe(record->data,
                               (size_t)record->dataLength, &header);

@@ -21,6 +21,7 @@
 #ifndef _QuickTime_H_
 #define _QuickTime_H_
 
+#include <CarbonCore/Components.h>
 #include <MacTypes.h>
 #include <QuickTime/ImageCompression.h>
 #if !__LP64__
@@ -213,6 +214,23 @@ OSErr GetMoviesError(void);
 /* i386 also supports newMovieActive. */
 Movie NewMovie(SInt32 flags);
 void DisposeMovie(Movie theMovie);
+#if !__LP64__
+/* Public Movie Controller contracts: Inside Macintosh, QuickTime Components,
+ * chapter 2. Component instances are owned by the Component Manager. */
+typedef ComponentInstance MovieController;
+enum {
+    mcTopLeftMovie = 1 << 0, mcScaleMovieToFit = 1 << 1,
+    mcWithBadge = 1 << 2, mcNotVisible = 1 << 3, mcWithFrame = 1 << 4,
+    mcActionIdle = 1, mcActionPlay = 8, mcActionGoToTime = 12,
+    mcActionSetLooping = 21, mcActionGetLooping = 22,
+    mcActionSetLoopIsPalindrome = 23, mcActionGetLoopIsPalindrome = 24,
+    mcActionGetPlayRate = 42, kMCDoActionSelect = 9
+};
+MovieController NewMovieController(Movie movie, const Rect *movieRect, long flags);
+ComponentResult MCDoAction(MovieController controller, short action, void *params);
+void DisposeMovieController(MovieController controller);
+#endif
+
 TimeScale GetMovieTimeScale(Movie theMovie);
 /* Converts the duration, the active segment and the current time. */
 void SetMovieTimeScale(Movie theMovie, TimeScale timeScale);
@@ -703,7 +721,9 @@ void* DisposeMCActionFilterUPP(void);
 void* DisposeMCActionFilterWithRefConUPP(void);
 void* DisposeMCActionNotificationUPP(void);
 void* DisposeMatte(void);
+#if __LP64__
 void* DisposeMovieController(void);
+#endif
 void* DisposeMovieDrawingCompleteUPP(void);
 void* DisposeMovieEditState(void);
 void* DisposeMovieExecuteWiredActionsUPP(void);
@@ -1797,7 +1817,9 @@ void* MCClick(void);
 void* MCCopy(void);
 void* MCCountMovies(void);
 void* MCCut(void);
+#if __LP64__
 void* MCDoAction(void);
+#endif
 void* MCDraw(void);
 void* MCDrawBadge(void);
 void* MCDrawControllerWithCGContext(void);
@@ -2490,7 +2512,9 @@ void* NewImageGWorld(void);
 void* NewMCActionFilterUPP(void);
 void* NewMCActionFilterWithRefConUPP(void);
 void* NewMCActionNotificationUPP(void);
+#if __LP64__
 void* NewMovieController(void);
+#endif
 void* NewMovieDrawingCompleteUPP(void);
 void* NewMovieEditState(void);
 void* NewMovieExecuteWiredActionsUPP(void);
