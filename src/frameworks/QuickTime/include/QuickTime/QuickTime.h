@@ -1086,7 +1086,11 @@ void* GetMovieVisualContext(void);
 void* GetMovieVisualContrast(void);
 void* GetMovieVisualHue(void);
 void* GetMovieVisualSaturation(void);
+#if !__LP64__
+short GetMovieVolume(Movie movie);
+#else
 void* GetMovieVolume(void);
+#endif
 void* GetMoviesStickyError(void);
 void* GetNamedComponentMessageParameter(void);
 void* GetNamedComponentMessageParameterInfo(void);
@@ -1191,7 +1195,11 @@ void* GetTrackSoundLocalizationSettings(void);
 void* GetTrackStatus(void);
 void* GetTrackUsage(void);
 void* GetTrackUserData(void);
+#if !__LP64__
+short GetTrackVolume(Track track);
+#else
 void* GetTrackVolume(void);
+#endif
 void* GetUUIDImageDescriptionExtension(void);
 void* GetUUIDSoundDescriptionExtension(void);
 void* GetUserData(void);
@@ -4592,7 +4600,11 @@ void* SetMovieVisualContext(void);
 void* SetMovieVisualContrast(void);
 void* SetMovieVisualHue(void);
 void* SetMovieVisualSaturation(void);
+#if !__LP64__
+void SetMovieVolume(Movie movie, short volume);
+#else
 void* SetMovieVolume(void);
+#endif
 void* SetMoviesErrorProc(void);
 void* SetNamedComponentMessageParameter(void);
 void* SetNamedComponentMessageParameters(void);
@@ -4645,7 +4657,11 @@ void* SetTrackPrecompositeFlagsWithMask(void);
 void* SetTrackReference(void);
 void* SetTrackSoundLocalizationSettings(void);
 void* SetTrackUsage(void);
+#if !__LP64__
+void SetTrackVolume(Track track, short volume);
+#else
 void* SetTrackVolume(void);
+#endif
 void* SetUserDataItem(void);
 void* ShiftDown(void);
 void* ShowMovieInformation(void);

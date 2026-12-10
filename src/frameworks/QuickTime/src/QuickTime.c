@@ -85,6 +85,7 @@ struct MovieStorage {
     TimeBase timebase;
     struct qt_movie_audio *audio;
     OSErr audio_error;
+    short volume;
     Fixed preferred_rate;
     int play_direction;
     Boolean active;
@@ -294,6 +295,7 @@ static Movie movie_new(TimeScale time_scale, TimeValue duration)
         return NULL;
     }
 
+    storage->volume = 256;
     storage->preferred_rate = 65536;
     storage->play_direction = 1;
     SetTimeBaseRate(storage->timebase, 0);
@@ -6058,11 +6060,21 @@ void* GetMovieVisualSaturation(void)
     return NULL;
 }
 
+#if !__LP64__
+short GetMovieVolume(Movie movie)
+{
+    struct MovieStorage *s=movie_lookup(movie);
+    if(!s)return 0;
+    movies_error=noErr;
+    return s->volume;
+}
+#else
 void* GetMovieVolume(void)
 {
     if (verbose) puts("STUB: GetMovieVolume called");
     return NULL;
 }
+#endif
 
 OSErr GetMoviesError(void)
 {
@@ -6719,11 +6731,21 @@ void* GetTrackUserData(void)
     return NULL;
 }
 
+#if !__LP64__
+short GetTrackVolume(Track track)
+{
+    struct MovieTrackStorage *t=track_lookup(track,0);
+    if(!t)return 0;
+    movies_error=noErr;
+    return t->volume;
+}
+#else
 void* GetTrackVolume(void)
 {
     if (verbose) puts("STUB: GetTrackVolume called");
     return NULL;
 }
+#endif
 
 void* GetUUIDImageDescriptionExtension(void)
 {
@@ -27477,11 +27499,30 @@ void* SetMovieVisualSaturation(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetMovieVolume(Movie movie, short volume)
+{
+    struct MovieStorage *s=movie_lookup(movie);
+    if(!s)return;
+    if(volume < -256 || volume > 256){
+        movies_error=paramErr;
+        return;
+    }
+    if(s->volume==volume){
+        movies_error=noErr;
+        return;
+    }
+    movie_clock_sync(s);
+    s->volume=volume;
+    movies_error=movie_audio_restart(s);
+}
+#else
 void* SetMovieVolume(void)
 {
     if (verbose) puts("STUB: SetMovieVolume called");
     return NULL;
 }
+#endif
 
 void* SetMoviesErrorProc(void)
 {
@@ -27771,11 +27812,37 @@ void* SetTrackUsage(void)
     return NULL;
 }
 
+#if !__LP64__
+void SetTrackVolume(Track track, short volume)
+{
+    struct MovieTrackStorage *t=track_lookup(track,0);
+    if(!t)return;
+    if(volume < -256 || volume > 256){
+        movies_error=paramErr;
+        return;
+    }
+    if(t->volume==volume){
+        movies_error=noErr;
+        return;
+    }
+    for(struct MovieStorage *s=movie_list;s;s=s->next){
+        for(SInt32 i=0;i<s->track_count;++i){
+            if(s->tracks[i]!=t)continue;
+            movie_clock_sync(s);
+            t->volume=volume;
+            movies_error=movie_audio_restart(s);
+            return;
+        }
+    }
+    movies_error=invalidTrack;
+}
+#else
 void* SetTrackVolume(void)
 {
     if (verbose) puts("STUB: SetTrackVolume called");
     return NULL;
 }
+#endif
 
 void* SetUserDataItem(void)
 {

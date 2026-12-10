@@ -106,7 +106,12 @@ static OSErr movie_audio_start(struct MovieStorage *s)
                 start=end;
             }
         }
-        for(unsigned c=0;c<2;c++)a->samples[2*f+c]=sum[c]>32767?32767:sum[c]<-32768?-32768:(int16_t)sum[c];
+        /* Signed 8.8 Movie gain scales the mixed track gain.
+         * Negative volume retains its magnitude but renders silence. */
+        for(unsigned c=0;c<2;c++) {
+            int64_t v=s->volume>0?sum[c]*s->volume/256:0;
+            a->samples[2*f+c]=v>32767?32767:v<-32768?-32768:(int16_t)v;
+        }
     }
     a->transport=(struct qt_pcm_transport){a->samples,(uint32_t)frames,
         (int64_t)((uint64_t)(tl->position-tl->begin)*QT_PCM_RATE*65536/(uint32_t)tl->scale),rate,
@@ -139,12 +144,20 @@ static int movie_audio_current(struct MovieStorage *s, TimeValue *value, Fixed *
     pthread_mutex_lock(&a->mutex);OSStatus callback_error=a->error;int exhausted=a->exhausted;pthread_mutex_unlock(&a->mutex);
     int64_t end=(int64_t)a->transport.frames*65536;
     int64_t phase=a->initial;
-    if(!err)phase+=(int64_t)(stamp.mSampleTime*a->transport.rate);
-    else {
-        UInt32 running=1,size=sizeof(running);
-        if(!AudioQueueGetProperty(a->queue,kAudioQueueProperty_IsRunning,&running,&size) && !running && exhausted)
-            phase=a->transport.rate>0?end:0;
-        else {s->audio_error=movie_audio_status(err);*value=s->value.timeline.position;*rate=0;return 1;}
+    UInt32 running=1,size=sizeof(running);
+    int drained=!a->transport.looping && exhausted && !callback_error &&
+        !AudioQueueGetProperty(a->queue,kAudioQueueProperty_IsRunning,&running,&size) && !running;
+    if(drained) {
+        /* The first phase outside a reverse interval is negative.
+         * Its folded public Movie position is still the start. */
+        phase=a->transport.rate>0?end:-1;
+    } else if(!err) {
+        phase+=(int64_t)(stamp.mSampleTime*a->transport.rate);
+    } else {
+        s->audio_error=movie_audio_status(err);
+        *value=s->value.timeline.position;
+        *rate=0;
+        return 1;
     }
     int direction;int64_t folded=qt_pcm_fold(phase,a->transport.frames,a->transport.looping,a->transport.palindrome,&direction);
     *value=a->begin+(TimeValue)((long double)folded*a->scale/(QT_PCM_RATE*65536.0L));
