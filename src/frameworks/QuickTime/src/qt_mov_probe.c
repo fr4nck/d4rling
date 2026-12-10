@@ -401,6 +401,43 @@ int qt_mov_track_edits(const void *data, size_t length, size_t index,
 }
 
 
+/* QTFF Track Header Atom: volume follows layer and alternate group.
+ * Version 1 widens the two dates and duration, shifting it by 12 bytes.
+ * https://developer.apple.com/documentation/quicktime-file-format/track_header_atom
+ */
+int qt_mov_track_volume(const void *data, size_t length, size_t index,
+                        int16_t *volume)
+{
+    struct span file = { data, length }, moov;
+    struct qt_mov_header header;
+    size_t off = 0, track = 0;
+    if (!data || !volume)
+        return QT_MOV_LIST_INVALID_ARGUMENT;
+    if (qt_mov_probe(data, length, &header) != QT_MOV_OK)
+        return QT_MOV_LIST_BAD_MOVIE;
+    TRY(one_child(file, "moov", &moov));
+    while (off < moov.n) {
+        const uint8_t *type;
+        struct span body, tkhd;
+        size_t total, at;
+        TRY(read_atom(moov, off, &type, &body, &total));
+        off += total;
+        if (memcmp(type, "trak", 4) != 0 || track++ != index)
+            continue;
+        TRY(one_child(body, "tkhd", &tkhd));
+        if (tkhd.n < 4)
+            return QT_MOV_LIST_BAD_MOVIE;
+        if (tkhd.p[0] == 0) at = 36;
+        else if (tkhd.p[0] == 1) at = 48;
+        else return QT_MOV_LIST_UNSUPPORTED;
+        if (tkhd.n < at + 2)
+            return QT_MOV_LIST_BAD_MOVIE;
+        *volume = (int16_t)(((uint16_t)tkhd.p[at] << 8) | tkhd.p[at+1]);
+        return QT_MOV_LIST_OK;
+    }
+    return QT_MOV_LIST_INVALID_ARGUMENT;
+}
+
 /* Translate track-list parser errors into PCM parser errors. */
 static int pcm_atom_status(int status)
 {

@@ -151,6 +151,7 @@ static void movie_anchor(struct MovieStorage *s)
 }
 
 static Boolean mc_movie_looping(Movie movie);
+static Boolean mc_movie_palindrome(Movie movie);
 static void mc_detach_movie(Movie movie);
 
 static TimeValue movie_clock_sync(struct MovieStorage *s)
@@ -173,10 +174,20 @@ static TimeValue movie_clock_sync(struct MovieStorage *s)
         ((rate > 0 && raw >= tl->end) ||
          (rate < 0 && raw <= tl->begin))) {
         int64_t span = (int64_t)tl->end - tl->begin;
-        int64_t offset = ((int64_t)raw - tl->begin) % span;
-        if (offset < 0) offset += span;
+        Boolean palindrome = mc_movie_palindrome(&s->handle_value);
+        int64_t period = palindrome ? 2 * span : span;
+        int64_t offset = ((int64_t)raw - tl->begin) % period;
+        if (offset < 0) offset += period;
+        if (palindrome) {
+            if (offset > span) {
+                offset = period - offset;
+                rate = -rate;
+                SetTimeBaseRate(s->timebase, rate);
+            }
+            s->play_direction = rate < 0 ? -1 : 1;
+        }
         value = (TimeValue)(tl->begin + offset);
-        if (rate < 0 && value == tl->begin) value = tl->end;
+        if (!palindrome && rate < 0 && value == tl->begin) value = tl->end;
         tl->position = value;
         movie_anchor(s);
         return value;
@@ -476,6 +487,9 @@ static OSErr build_tracks(const void *data,size_t length,
         memcpy(t->handler_name,infos[i].handler_name,
                sizeof(t->handler_name));
         t->enabled=infos[i].enabled!=0;
+        /* Preserve metadata-only tolerance of incomplete legacy headers;
+         * a complete tkhd supplies the actual track gain. */
+        qt_mov_track_volume(data,length,i,&t->volume);
         t->has_media=1;
         error=import_edits(data,length,i,&infos[i],movie_scale,t);
     }

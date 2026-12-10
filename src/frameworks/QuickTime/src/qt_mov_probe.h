@@ -91,6 +91,12 @@ int qt_mov_track_edits(const void *data, size_t length, size_t index,
                        size_t *count);
 
 
+/* Read a track header's signed 8.8 gain without changing the existing
+ * track-info layout used by other private parser clients. */
+__attribute__((visibility("hidden")))
+int qt_mov_track_volume(const void *data, size_t length, size_t index,
+                        int16_t *volume);
+
 enum qt_mov_pcm_status {
     QT_MOV_PCM_OK = 0,
     QT_MOV_PCM_INVALID_ARGUMENT = -1,

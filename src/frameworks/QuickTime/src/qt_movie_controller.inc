@@ -5,6 +5,7 @@
 struct qt_controller {
     Movie movie;
     Boolean looping;
+    Boolean palindrome;
     struct qt_controller *next;
 };
 static struct qt_controller *mc_list;
@@ -15,6 +16,13 @@ static Boolean mc_movie_looping(Movie movie)
 {
     for (struct qt_controller *c = mc_list; c; c = c->next)
         if (c->movie == movie && c->looping) return 1;
+    return 0;
+}
+
+static Boolean mc_movie_palindrome(Movie movie)
+{
+    for (struct qt_controller *c = mc_list; c; c = c->next)
+        if (c->movie == movie && c->looping && c->palindrome) return 1;
     return 0;
 }
 
@@ -46,6 +54,15 @@ static ComponentResult mc_action(struct qt_controller *c, short action, void *p)
         MoviesTask(c->movie, 0);
         if (movies_error) return movies_error;
         c->looping = (uintptr_t)p != 0;
+        return noErr;
+    case mcActionSetLoopIsPalindrome:
+        MoviesTask(c->movie, 0);
+        if (movies_error) return movies_error;
+        c->palindrome = (uintptr_t)p != 0;
+        return noErr;
+    case mcActionGetLoopIsPalindrome:
+        if (!p) return paramErr;
+        *(Boolean *)p = c->palindrome;
         return noErr;
     case mcActionGetLooping:
         if (!p) return paramErr;
